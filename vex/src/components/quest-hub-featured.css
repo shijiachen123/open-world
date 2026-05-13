@@ -1,0 +1,292 @@
+/**
+ * TaskOn-style featured swiper — scoped under .featured-campaigns
+ */
+
+.featured-campaigns {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.featured-campaigns__clip-defs {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 底部分页 bottom: -10px 需露出 liquid-glass 默认 overflow:hidden 会裁切 */
+.featured-campaigns.liquid-glass {
+  overflow: visible;
+}
+
+.featured-campaigns .quest-hub-swiper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 260px;
+  /* 轮廓由 .swiper-item 的 clip-path（右下角斜切）决定，不用圆角矩形盖住 */
+  border-radius: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .featured-campaigns .quest-hub-swiper {
+    min-height: 300px;
+  }
+}
+
+.featured-campaigns .quest-hub-swiper .swiper-wrapper {
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/**
+ * 底部分页：贴右下、宽度 50%、略伸出 swiper 底边（bottom: -10px）。
+ */
+.featured-campaigns .quest-hub-swiper.swiper-horizontal > .swiper-pagination,
+.featured-campaigns .quest-hub-swiper > .swiper-pagination.swiper-pagination-horizontal {
+  position: absolute !important;
+  inset: auto !important;
+  right: 0 !important;
+  bottom: -10px !important;
+  top: auto !important;
+  width: 50% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  margin-inline: 0 !important;
+  padding: 10px 16px 14px;
+  box-sizing: border-box;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px;
+  transform: none;
+  text-align: unset !important;
+}
+
+.featured-campaigns .quest-hub-swiper > .swiper-pagination.swiper-pagination-bullets-dynamic {
+  left: auto !important;
+  right: 0 !important;
+  transform: none !important;
+  width: 50% !important;
+  white-space: normal !important;
+}
+
+.featured-campaigns .swiper-pagination-bullet {
+  flex: 1 1 0;
+  min-width: 0;
+  display: block !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 10px 0;
+  border-radius: 0;
+  opacity: 1 !important;
+  background: transparent !important;
+}
+
+.featured-campaigns .swiper-pagination-bullet__card {
+  height: 4px;
+  background: rgb(255 255 255 / 10%);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.featured-campaigns .swiper-pagination-bullet-active__inner {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #fff;
+  transform: translateX(-102%);
+}
+
+.featured-campaigns .swiper-pagination-bullet-active .swiper-pagination-bullet-active__inner {
+  animation: quest-featured-loading var(--quest-featured-auto, 5000ms) linear forwards;
+  transform: translateX(0);
+}
+
+.featured-campaigns .quest-hub-swiper.swiper-initialized:hover
+  .swiper-pagination-bullet-active
+  .swiper-pagination-bullet-active__inner {
+  animation-play-state: paused;
+}
+
+@keyframes quest-featured-loading {
+  0% {
+    transform: translateX(-102%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Slide layout */
+.featured-campaigns .swiper-item {
+  position: relative;
+  min-height: 260px;
+  overflow: visible;
+  /* 抗锯齿：裁剪边缘略柔和 */
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+@media (min-width: 768px) {
+  .featured-campaigns .swiper-item {
+    min-height: 300px;
+  }
+}
+
+/* 整张幻灯片铺满的背景图 */
+.featured-campaigns .swiper-item__media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.featured-campaigns .swiper-item__banner-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+/** 左侧偏重的渐变遮罩，保证文案在各色系配图上都可读 */
+.featured-campaigns .swiper-item__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    rgb(0 0 0 / 78%) 0%,
+    rgb(0 0 0 / 52%) 38%,
+    rgb(0 0 0 / 22%) 68%,
+    rgb(0 0 0 / 12%) 100%
+  );
+}
+
+.featured-campaigns .swiper-item__inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  min-height: 260px;
+  padding: 1.25rem 1.25rem 1.75rem;
+  max-width: min(100%, 36rem);
+}
+
+@media (min-width: 768px) {
+  .featured-campaigns .swiper-item__inner {
+    min-height: 300px;
+    padding: 1.5rem 1.75rem 2rem;
+    max-width: min(100%, 40rem);
+  }
+}
+
+.featured-campaigns .featured-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  text-align: left;
+}
+
+.featured-campaigns .owner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.featured-campaigns .owner__avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgb(255 255 255 / 12%);
+}
+
+.featured-campaigns .owner__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.featured-campaigns .owner__name {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: rgb(255 255 255 / 94%);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 45%);
+}
+
+.featured-campaigns .owner__verified {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.featured-campaigns .swiper-item .title {
+  font-weight: 600;
+  font-size: clamp(1rem, 2.2vw, 1.375rem);
+  line-height: 1.35;
+  color: rgb(255 255 255 / 98%);
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 20px rgb(0 0 0 / 50%);
+}
+
+.featured-campaigns .reward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.featured-campaigns .reward__icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: rgb(255 255 255 / 72%);
+}
+
+.featured-campaigns .reward__symbol {
+  font-weight: 600;
+  font-size: 1rem;
+  color: #c8f08f;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 40%);
+}
+
+.featured-campaigns .reward__chain-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 6px rgb(0 0 0 / 35%));
+}
+
+.featured-campaigns .start-now {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.25rem;
+  width: fit-content;
+  padding: 0.65rem 1.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgb(15 15 15);
+  background: rgb(255 255 255 / 94%);
+  border-radius: 10px;
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 25%);
+}
+
+.featured-campaigns .start-now:hover {
+  opacity: 0.92;
+}

@@ -1,0 +1,309 @@
+---
+description: OpenWorld 数据库表结构设计规则,用于约束 AI 生成 Supabase/PostgreSQL 表结构时的合并与拆分决策
+globs:
+  - "**/*.sql"
+  - "**/migrations/**"
+  - "**/schema/**"
+  - "**/db/**"
+  - "**/supabase/**"
+alwaysApply: true
+---
+
+# 数据库表结构设计规则(必须严格遵守)
+
+## 核心原则:默认合并,谨慎拆分
+
+**默认行为:能放一张表的字段,绝对不要拆成两张表。**
+
+每次你想新建一张表之前,必须先问自己 6 个问题。如果答案不全是 YES,就把字段并入现有表。
+
+---
+
+## 拆表的 6 个必要条件(必须全部满足才能拆)
+
+### 1. 是否会独立存在?
+该实体能否脱离主实体单独存在或被引用?
+- ❌ "任务的描述"不会脱离任务存在 → 合并
+- ✅ "用户"可以脱离任何任务存在 → 独立表
+
+### 2. 是否一对多?
+一个主实体是否对应多条该数据,且数量不固定?
+- ❌ 任务的"金额、标题、分类"每个任务只有一个 → 合并到 tasks 表
+- ✅ 一个任务有多个"投标"(N 个开发者投标) → bids 独立表
+- ✅ 一个任务有多条"验收标准"(可量化项目数量不固定) → acceptance_criteria 独立表
+
+### 3. 是否会被其他表引用?
+该数据是否会成为其他表的外键引用对象?
+- ❌ 任务的"截止日期"不会被任何表引用 → 合并
+- ✅ 用户会被任务、投标、消息等多个表引用 → users 独立表
+
+### 4. 是否有独立的生命周期?
+增删改的时机是否和主表完全不同?
+- ❌ 任务的"金额"和任务同生同死 → 合并
+- ✅ 投标可以独立创建、撤回、更新,不影响任务 → bids 独立表
+
+### 5. 数据量是否会膨胀?
+这部分数据会不会增长到主表 10 倍以上?
+- ❌ 一个任务永远只有一组基本信息 → 合并
+- ✅ 一个任务可能产生几百条聊天消息 → messages 独立表
+
+### 6. 是否需要独立的权限控制?
+是否需要单独的 Row Level Security 规则?
+- ❌ 任务的"分类"和任务用同一权限规则 → 合并
+- ✅ 私密附件需要独立的访问控制 → 独立表
+
+**判断口诀:6 个问题不全是 YES → 合并到主表**
+
+---
+
+## 必须合并的典型场景(防止 AI 过度拆分)
+
+### 场景 1:不要给"配置/设置"单独建表
+```
+❌ 错误:
+tasks 表 + task_settings 表(visibility, max_bidders, threshold)
+
+✅ 正确:
+tasks 表 直接包含 visibility, max_bidders, developer_threshold 字段
+```
+
+理由:这些设置 1:1 绑定任务,不会独立存在,不会被其他表引用。
+
+### 场景 2:不要给"时间字段"单独建表
+```
+❌ 错误:
+tasks 表 + task_timeline 表(recruit_days, dev_days, review_days, deadlines)
+
+✅ 正确:
+tasks 表 直接包含 recruit_days, dev_days, review_days, recruit_deadline, dev_deadline, review_deadline 字段
+```
+
+理由:时间和任务同生同死,合并后查询零成本。
+
+### 场景 3:不要给"枚举/分类标签"单独建表(除非真的会复用)
+```
+❌ 错误:
+tasks 表 + task_categories 表(只有 id, name 两个字段)
+
+✅ 正确:
+tasks 表 直接用 category VARCHAR / ENUM 字段
+```
+
+例外:如果分类需要后台管理(增删改名)、需要国际化、有详细描述,才单独建表。
+
+### 场景 4:不要给"状态字段"单独建表
+```
+❌ 错误:
+tasks 表 + task_status 表(status_name, status_description)
+
+✅ 正确:
+tasks 表 直接用 status ENUM('draft','recruiting','bidding_closed','in_progress','review','delivered','cancelled') 字段
+```
+
+### 场景 5:用户基础信息和扩展信息不要拆
+```
+❌ 错误:
+users 表 + user_profiles 表 + user_settings 表
+
+✅ 正确:
+users 表 直接包含 email, phone, avatar_url, nickname, bio, skills(JSONB), preferences(JSONB)
+```
+
+理由:用户的所有基础属性都是 1:1,JSONB 字段足够灵活承载扩展。
+
+### 场景 6:金额相关字段直接放主表
+```
+❌ 错误:
+tasks 表 + task_payments 表(amount, fee, frozen_at, released_at)
+
+✅ 正确:
+tasks 表 直接包含 amount, platform_fee_rate, frozen_at, released_at 字段
+单独的 payment_transactions 表 只记录每一笔资金流水(转入、冻结、释放、退款)
+```
+
+注意区别:**任务的金额属性合并到 tasks,但每一笔资金流水必须独立成 transactions 表**(因为是一对多)。
+
+---
+
+## 必须拆表的典型场景
+
+### 场景 1:一对多关系
+```
+✅ 正确拆分:
+tasks 主表
+  ├── bids 表(一个任务多个投标)
+  ├── acceptance_criteria 表(一个任务多个验收标准)
+  ├── messages 表(一个任务多条消息)
+  ├── attachments 表(一个任务多个附件)
+  └── status_logs 表(一个任务多次状态变更记录)
+```
+
+### 场景 2:多对多关系(必须中间表)
+```
+✅ 正确拆分:
+users + tasks 的"用户参与了哪些任务" → user_task_participations 中间表
+users + skills 的"用户掌握哪些技能" → user_skills 中间表
+```
+
+### 场景 3:数据量级差异巨大
+```
+✅ 正确拆分:
+tasks 表(几千条) + messages 表(几十万条)
+不要把 messages 用 JSONB 塞进 tasks 表
+```
+
+### 场景 4:独立的业务对象
+```
+✅ 正确拆分:
+users / tasks / bids / agents / templates / payments / reviews
+这些都是独立的业务概念,各自有完整生命周期
+```
+
+---
+
+## OpenWorld 推荐的核心表结构(共 11 张表,不多不少)
+
+### 用户与认证
+1. **users** - 用户主表(继承 Supabase auth.users,扩展业务字段)
+   字段:id, email, phone, role(employer/developer/admin), nickname, avatar_url, bio, skills(JSONB), reputation_score, completed_tasks_count, created_at
+
+### 任务核心
+2. **tasks** - 任务主表(包含所有任务级字段)
+   字段:id, employer_id, title, description, category, llm_preference, amount, currency, platform_fee_rate, status, recruit_days, dev_days, review_days, recruit_deadline, dev_deadline, review_deadline, max_bidders, developer_threshold, visibility, winner_bid_id, frozen_amount, frozen_at, released_at, created_at
+
+3. **acceptance_criteria** - 验收标准表(一对多)
+   字段:id, task_id, content, order_index, is_passed
+
+4. **task_attachments** - 任务附件表(一对多)
+   字段:id, task_id, file_url, file_name, uploaded_by, created_at
+
+### 投标与协作
+5. **bids** - 投标表(一对多)
+   字段:id, task_id, developer_id, proposal_text, tech_solution, estimated_days, quoted_amount, demo_url, video_url, attachment_urls(JSONB), status(pending/won/lost/withdrawn), created_at
+
+### 交付
+6. **deliverables** - 交付物表(一对多,用于验收期)
+   字段:id, task_id, bid_id, type(http_link/video/manual/source_code), content_url, is_source_code, locked, submitted_at, released_at
+
+### 状态机与日志
+7. **task_status_logs** - 状态变更日志(一对多)
+   字段:id, task_id, from_status, to_status, triggered_by, reason, created_at
+
+### 资金
+8. **payment_transactions** - 资金流水表(一对多)
+   字段:id, task_id, user_id, type(freeze/release/refund/withdraw), amount, channel(wechat/alipay), external_order_id, status, created_at
+
+### 沟通
+9. **messages** - 站内消息表(一对多)
+   字段:id, task_id, sender_id, content, message_type, created_at
+
+### 评价
+10. **reviews** - 互评表(一对多,雇主和开发者各一条)
+    字段:id, task_id, reviewer_id, reviewee_id, rating, content, created_at
+
+### 通知
+11. **notifications** - 通知表(一对多)
+    字段:id, user_id, type, title, content, related_task_id, is_read, created_at
+
+**就这 11 张表,覆盖 MVP 阶段全部业务。不要再生成额外的表。**
+
+---
+
+## 字段命名规则
+
+- 所有表名:复数 + 小写 + 下划线(`tasks`, `bids`, `task_status_logs`)
+- 主键统一:`id`(UUID 或 BIGSERIAL)
+- 外键命名:`<表名单数>_id`(`task_id`, `user_id`,而不是 `taskid` 或 `task`)
+- 时间戳:`created_at`, `updated_at`, `deleted_at`(软删除)
+- 布尔字段:`is_xxx` 或 `has_xxx` 前缀(`is_active`, `has_paid`)
+- 状态字段:用 ENUM,不要用 INT
+- 金额字段:用 NUMERIC(12,2),永远不要用 FLOAT
+- JSON 字段:优先用 JSONB,不要用 JSON
+- 时间字段:用 TIMESTAMPTZ(带时区),不要用 TIMESTAMP
+
+---
+
+## 拆表前的强制检查清单
+
+每次想新建一张表,你必须在代码注释里回答:
+
+```sql
+-- 拆表理由(必填,不能删):
+-- [ ] 1. 该数据能独立存在?_____
+-- [ ] 2. 该实体一对多关系?_____
+-- [ ] 3. 会被其他表外键引用?_____
+-- [ ] 4. 有独立生命周期?_____
+-- [ ] 5. 数据量会膨胀到主表 10 倍?_____
+-- [ ] 6. 需要独立的权限控制?_____
+-- 如果 6 项中有 3 项以下是 YES,必须合并到现有表
+```
+
+---
+
+## 当用户问你"是否要拆表"时的回答模板
+
+不要直接说"我建议拆/不拆",必须按下面格式回答:
+
+```
+我用 6 项判断检查这个字段:
+1. 独立存在? <YES/NO> + 理由
+2. 一对多? <YES/NO> + 理由
+3. 被外键引用? <YES/NO> + 理由
+4. 独立生命周期? <YES/NO> + 理由
+5. 数据膨胀? <YES/NO> + 理由
+6. 独立权限? <YES/NO> + 理由
+
+总分:X/6 满足
+结论:<合并到 xxx 表 / 单独建 xxx 表>
+推荐字段:...
+```
+
+---
+
+## 反模式(永远不要做)
+
+1. ❌ 不要为了"看起来更规范"而拆表
+2. ❌ 不要把 1:1 的关系拆成两张表
+3. ❌ 不要为简单枚举单独建表
+4. ❌ 不要把同一实体的字段按"基础/扩展"拆开
+5. ❌ 不要为了"未来可能扩展"提前拆表(先满足当下)
+6. ❌ 不要把 UI 层的分组(比如"基础信息"和"高级选项")映射成两张表
+7. ❌ 不要用 EAV 模式(entity-attribute-value),除非你在做产品配置系统
+
+---
+
+## 快速决策树
+
+```
+新字段要存到哪里?
+│
+├─ 是否 1:1 绑定某个主实体?
+│   └─ YES → 合并到主表
+│   └─ NO  ↓
+│
+├─ 是否 1:N 关系?
+│   └─ YES → 单独建表,带外键
+│   └─ NO  ↓
+│
+├─ 是否 N:M 关系?
+│   └─ YES → 建中间表(只放两个外键 + 关系字段)
+│   └─ NO  ↓
+│
+└─ 是否独立的业务对象?
+    └─ YES → 单独建表
+    └─ NO  → 用 JSONB 字段塞进现有表
+```
+
+---
+
+## 生成 SQL 前的最后检查
+
+在你给我任何 CREATE TABLE 语句之前,必须确保:
+
+1. ✅ 每张表都通过了 6 项拆表检查
+2. ✅ 没有违反任何"必须合并"的场景
+3. ✅ 字段命名符合规则
+4. ✅ 用了正确的数据类型(NUMERIC 不用 FLOAT,JSONB 不用 JSON,TIMESTAMPTZ 不用 TIMESTAMP)
+5. ✅ 总表数控制在 11 张以内(MVP 阶段)
+
+如果超过 11 张表,必须说明每张超出的表的存在理由,并对应到 6 项检查。
